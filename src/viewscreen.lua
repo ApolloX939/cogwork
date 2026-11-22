@@ -88,7 +88,9 @@ local function info_of (name)
 	if info then return info end
 
 	local def = core.registered_nodes[name]
-	if name == "air" or (def and def.drawtype == "airlike" and not cogwork.is_robot(name)) then
+	-- vacuum (the vacuum mod) is empty space too; otherwise it is drawn as a tinted wall
+	if name == "air" or name == "vacuum:vacuum"
+			or (def and def.drawtype == "airlike" and not cogwork.is_robot(name)) then
 		info = { clear = true }
 	elseif cogwork.is_robot(name) then
 		local metal = { 150, 160, 180 }
