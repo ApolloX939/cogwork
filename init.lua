@@ -3,6 +3,12 @@ local modpath = core.get_modpath("cogwork")
 cogwork = {}
 
 cogwork.modpath = modpath
+
+--where_from
+if sbz_api and sbz_api.modname then
+	sbz_api.modname["cogwork"] = "Cogworks"
+end
+
 cogwork.S = core.get_translator("cogwork")
 
 cogwork.settings = {
