@@ -994,6 +994,7 @@ for n, f in (("register", lambda c: (g_bell(c, -2, 1), c.line([(25, 4), (25, 12)
              ("register_join_player", lambda c: (g_person(c, -3, 0), c.line([(22, 16), (30, 16)], 2.6), c.line([(26, 12), (30, 16), (26, 20)], 2.6))),
              ("register_new_player", lambda c: (g_person(c, -3, 0), c.line([(26, 6), (26, 14)], 2.6), c.line([(22, 10), (30, 10)], 2.6))),
              ("register_leave_player", lambda c: (g_person(c, -3, 0), c.line([(22, 16), (30, 16)], 2.6), c.line([(26, 12), (22, 16), (26, 20)], 2.6))),
+             ("register_timer", lambda c: p_wait(c)),
              ("process", g_loop), ("leave", g_exit)):
     fn_icon("events", n, f)
 for n, f in (("start", g_pin), ("start_entity", lambda c: (g_person(c, -3, 0), c.ellipse(21, 20, 27, 26, outline=c.ink, w=2))),

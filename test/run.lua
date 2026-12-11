@@ -227,6 +227,21 @@ do
 	check("register_entities passes radius", log4 == "register entities 4 h", tostring(log4))
 	local log5 = run("use events\nfn h a\n  stop\ncall events.register \"items\" 2 \"h\"")
 	check("generic register", log5 == "register items 2 h", tostring(log5))
+	local log6 = run("use events\nfn h tick missed\n  stop\ncall events.register_timer 25 \"h\"")
+	check("register_timer passes the tenths", log6 == "register timer 25 h", tostring(log6))
+	local log7 = run("use events\nfn h a\n  stop\ncall events.register \"timer\" 300 \"h\"")
+	check("generic register timer", log7 == "register timer 300 h", tostring(log7))
+
+	-- the README's timer example compiles and hands out ticks
+	local log8, err8 = run("use events\nfn on_timer tick\n  pull\n  if tick % 10 = 0\n    chat \"still sorting\"\n"
+		.. "fn on_chat player message\n  if message matches \"stop\"\n    call events.leave\n"
+		.. "call events.register_timer 60 \"on_timer\"\ncall events.register_chat \"on_chat\"\ncall events.process",
+		{ setup = function (b)
+			b.pending = { { handler = "on_timer", args = { 9, 0 } }, { handler = "on_timer", args = { 10, 0 } },
+				{ handler = "on_chat", args = { "amy", "stop" } } }
+		end })
+	check("timer example", log8 == "register timer 60 on_timer;register chat 0 on_chat;pull nil;pull nil;chat still sorting" and not err8,
+		tostring(log8) .. " / " .. tostring(err8))
 
 	expect_err("process needs a registration", "use events\ncall events.process", "nothing to process")
 
@@ -336,6 +351,97 @@ do
 	local data = f:read("*a")
 	f:close()
 	check("png: too big is skipped", png.average(data, 10) == nil)
+end
+
+-- the timer event itself (src/events.lua with a stand-in for the engine)
+do
+	local clock = 0
+	local stub = function () end
+	_G.core = {
+		get_us_time = function () return clock * 1e6 end,
+		register_globalstep = stub, register_on_chat_message = stub, register_on_chatcommand = stub,
+		register_on_newplayer = stub, register_on_joinplayer = stub, register_on_leaveplayer = stub,
+		get_meta = function () return { get_string = function () return "" end, get_int = function () return 0 end } end,
+		check_player_privs = function () return true end,
+	}
+	local Bot = {}
+	local cw = { lang = lang, Bot = Bot, S = function (t) return t end, running = {},
+		settings = { tick = 0.1, chat_limit = 5, chat_window = 10, chatcommand_hidden = "", chatcommand_priv = "",
+			event_max_radius = 6, event_max_interval = 3, event_timer_min = 1 } }
+	assert(loadfile("src/events.lua"))(cw)
+
+	local unit = lang.compile_text("fn h tick missed\n  stop")
+	local bot = setmetatable({ pos = { x = 0, y = 0, z = 0 } }, { __index = Bot })
+	local function new_ctx () return { unit = unit, bot = bot } end
+
+	local function fails (seconds)
+		local ok = pcall(Bot.event_register, bot, new_ctx(), "timer", seconds, "h")
+		return not ok
+	end
+	check("timer: too short", fails(5))
+	check("timer: zero", fails(0))
+	check("timer: not a number", fails("soon"))
+	check("timer: over a day", fails(864001))
+	check("timer: one second (10 tenths) is fine", not fails(10))
+	check("timer: unknown handler", pcall(Bot.event_register, bot, new_ctx(), "timer", 50, "nope") == false)
+
+	local ctx = new_ctx()
+	clock = 100
+	Bot.event_register(bot, ctx, "timer", 50, "h")
+	check("timer: nothing before the first interval", Bot.event_next(bot, ctx) == nil)
+	check("timer: idle wakes no later than a tick", Bot.event_idle(bot, ctx) == 0.1)
+	clock = 104.97
+	check("timer: idle wakes for the tick", math.abs(Bot.event_idle(bot, ctx) - 0.03) < 1e-6, Bot.event_idle(bot, ctx))
+	clock = 105
+	local ev = Bot.event_next(bot, ctx)
+	check("timer: first tick", ev and ev.handler == "h" and ev.args[1] == 1 and ev.args[2] == 0,
+		ev and (ev.args[1] .. "," .. ev.args[2]))
+	check("timer: once per beat", Bot.event_next(bot, ctx) == nil)
+	clock = 110.2
+	ev = Bot.event_next(bot, ctx)
+	check("timer: second tick", ev and ev.args[1] == 2 and ev.args[2] == 0)
+
+	-- a long handler: 3 beats (115, 120, 125) go by, then one tick, the rest missed
+	clock = 127
+	ev = Bot.event_next(bot, ctx)
+	check("timer: late tick counts missed", ev and ev.args[1] == 3 and ev.args[2] == 2,
+		ev and (ev.args[1] .. "," .. ev.args[2]))
+	-- and it keeps its beat: next at 130, not 132
+	clock = 129.9
+	check("timer: keeps its beat (early)", Bot.event_next(bot, ctx) == nil)
+	clock = 130
+	ev = Bot.event_next(bot, ctx)
+	check("timer: keeps its beat", ev and ev.args[1] == 4 and ev.args[2] == 0)
+
+	-- one tick at most waits in the queue: other events are handled first
+	local q = ctx.events.queue
+	q[1] = { kind = "chat", handler = "h", args = { "a" } }
+	q[2] = { kind = "chat", handler = "h", args = { "b" } }
+	clock = 135
+	ev = Bot.event_next(bot, ctx)            -- chat a; tick 5 queued behind chat b
+	check("timer: other events first", ev and ev.args[1] == "a" and #q == 2 and q[2].kind == "timer")
+	clock = 140
+	ev = Bot.event_next(bot, ctx)            -- chat b; the 140 beat finds tick 5 still waiting
+	local waiting = 0
+	for _, e in ipairs(q) do if e.kind == "timer" then waiting = waiting + 1 end end
+	check("timer: one in the queue at most", ev and ev.args[1] == "b" and waiting == 1, waiting)
+	clock = 145
+	ev = Bot.event_next(bot, ctx)            -- tick 5; the 145 beat is skipped too
+	check("timer: the waiting tick", ev and ev.kind == "timer" and ev.args[1] == 5 and ev.args[2] == 0)
+	clock = 150
+	ev = Bot.event_next(bot, ctx)
+	check("timer: skipped while one waited", ev and ev.args[1] == 6 and ev.args[2] == 2,
+		ev and (ev.args[1] .. "," .. ev.args[2]))
+
+	-- registering again restarts the count
+	clock = 200
+	Bot.event_register(bot, ctx, "timer", 20, "h")
+	ctx.events.queue = {}
+	clock = 202
+	ev = Bot.event_next(bot, ctx)
+	check("timer: registering again starts at 1", ev and ev.args[1] == 1 and ev.args[2] == 0)
+
+	_G.core = nil
 end
 
 -- round trip
