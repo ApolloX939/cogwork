@@ -330,11 +330,11 @@ run_program("event private message",
 -- the timer ticks by itself: the handler counts to 3, then lifts the robot
 run_program("event timer",
 	"use events\nset n = 0\nfn h tick missed\n  set n = tick\n  if tick = 3\n    move up\n    call events.leave\n"
-	.. "call events.register_timer 1 \"h\"\ncall events.process",
+	.. "call events.register_timer 10 \"h\"\ncall events.process",
 	nil, nil, function (_, timeout) assert(not timeout and lifted(), "handler did not run three times") end)
 
 run_program("event timer: too short an interval",
-	"use events\nfn h\n  stop\ncall events.register_timer 0.1 \"h\"\ncall events.process",
+	"use events\nfn h\n  stop\ncall events.register_timer 5 \"h\"\ncall events.process",
 	nil, nil, function (pos, timeout)
 		local e = err_of(find_robot() or pos)
 		assert(not timeout and e:find("timer event needs"), "error: " .. e)

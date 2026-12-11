@@ -13,7 +13,7 @@
 --   leave_player  a player left                               (player, timed_out)
 --   chatcommand   a player ran a chat command (not the hidden ones, nor robots') (player, command, params)
 --   gift      another robot gave items                        (from, item, count, slot, player)
---   timer     every `seconds` while the program processes events (tick, missed)
+--   timer     every `t` tenths of a second (as wait) while the program processes events (tick, missed)
 --
 -- Chat is limited per player (settings.chat_limit messages in
 -- settings.chat_window seconds), robot to robot and robot to owner are not.
@@ -31,8 +31,9 @@ cogwork.event_kinds = { nodes = true, entities = true, items = true, chat = true
 	whisper = true, bot = true, join_player = true, new_player = true, leave_player = true,
 	chatcommand = true, gift = true, timer = true }
 
--- the longest timer interval, in seconds (the shortest is settings.event_timer_min)
-local TIMER_MAX = 86400
+-- the longest timer interval, in tenths of a second like wait: a day
+-- (the shortest is settings.event_timer_min, in seconds)
+local TIMER_MAX = 864000
 
 local function now () return core.get_us_time() / 1e6 end
 
@@ -125,14 +126,16 @@ function Bot:event_register (ctx, kind, radius, handler)
 	reg.due = 0
 	reg.seen = nil
 
-	-- the timer reuses the radius for its seconds; it first fires one interval from now
+	-- the timer reuses the radius for its interval, in tenths of a second like
+	-- wait; it first fires one interval from now
 	if kind == "timer" then
-		local s = lang.tonum(radius)
-		if not s or s ~= s or s < settings.event_timer_min or s > TIMER_MAX then
-			rt_error(ctx, "the timer event needs a number of seconds from " .. settings.event_timer_min .. " to " .. TIMER_MAX)
+		local t = lang.tonum(radius)
+		local least = settings.event_timer_min * 10
+		if not t or t ~= t or t < least or t > TIMER_MAX then
+			rt_error(ctx, ("the timer event needs tenths of a second (like wait) from %g to %d"):format(least, TIMER_MAX))
 		end
-		reg.every = s
-		reg.due = now() + s
+		reg.every = t / 10
+		reg.due = now() + reg.every
 		reg.ticks = 0
 		reg.missed = 0
 	end

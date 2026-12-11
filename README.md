@@ -150,7 +150,7 @@ available; `call mining.tunnel 5` works without `use`. Built in:
 | `players` | `online name`, `seen name`, `total`, `nth n` |
 | `state` | `keep name value`, `has name`, `get name`, `get_or name other`, `forget name`, `bump name` |
 | `pathfind` | `goto x y z`, `goto_entity name`, `start`, `start_entity`, `step`, `left`, `cancel` |
-| `events` | `register_nodes`, `register_entities r`, `register_items r`, `register_chat`, `register_whisper`, `register_bot`, `register_gift`, `register_chatcommand`, `register_join_player`, `register_new_player`, `register_leave_player`, `register_timer s`, `register kind r handler`, `process`, `leave` |
+| `events` | `register_nodes`, `register_entities r`, `register_items r`, `register_chat`, `register_whisper`, `register_bot`, `register_gift`, `register_chatcommand`, `register_join_player`, `register_new_player`, `register_leave_player`, `register_timer t`, `register kind r handler`, `process`, `leave` |
 
 `/cogwork packages`, `/cogwork package <name>`, `/cogwork items` list them.
 
@@ -190,7 +190,7 @@ call events.process
 | `events.register_new_player h` | `player`: a player joined for the first time (heard just before `join_player`) |
 | `events.register_leave_player h` | `player timed_out`: a player left; `timed_out` is true when the connection was lost |
 | `events.register_gift h` | `from item amount slot player`: another robot gave items (see Items between robots) |
-| `events.register_timer s h` | `tick missed`: every `s` seconds, see below |
+| `events.register_timer t h` | `tick missed`: every `t` tenths of a second (like `wait`), see below |
 
 **What a `nodes` handler hears** (`change`, `detail`; `block` is the node name):
 
@@ -227,10 +227,11 @@ fn on_block dir block change detail
 
 The other robot's `register_bot` handler then does `machine_switch front message`.
 
-**The timer.** `events.register_timer s "h"` calls `h` every `s` seconds
-while the robot sits in `events.process`, on top of whatever else it listens
-for. `s` runs from `cogwork_event_timer_min` (1) up to 86400 (a day), and may
-have a fraction (`2.5`). The first tick comes `s` seconds after registering.
+**The timer.** `events.register_timer t "h"` calls `h` every `t` tenths of
+a second, counted like `wait`, while the robot sits in `events.process`, on top
+of whatever else it listens for. `t` runs from `cogwork_event_timer_min` (1
+second, so 10) up to 864000 (a day). The first tick comes `t` tenths after
+registering: `register_timer 50 "h"` ticks every 5 seconds.
 `tick` counts the ticks, 1, 2, 3 and on; `missed` is how many were skipped
 just before this one, usually 0.
 
@@ -251,7 +252,7 @@ fn on_timer tick
 fn on_chat player message
   if message matches "stop"
     call events.leave
-call events.register_timer 6 "on_timer"
+call events.register_timer 60 "on_timer"
 call events.register_chat "on_chat"
 call events.process
 ```

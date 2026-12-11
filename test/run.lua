@@ -227,20 +227,20 @@ do
 	check("register_entities passes radius", log4 == "register entities 4 h", tostring(log4))
 	local log5 = run("use events\nfn h a\n  stop\ncall events.register \"items\" 2 \"h\"")
 	check("generic register", log5 == "register items 2 h", tostring(log5))
-	local log6 = run("use events\nfn h tick missed\n  stop\ncall events.register_timer 2.5 \"h\"")
-	check("register_timer passes the seconds", log6 == "register timer 2.5 h", tostring(log6))
-	local log7 = run("use events\nfn h a\n  stop\ncall events.register \"timer\" 30 \"h\"")
-	check("generic register timer", log7 == "register timer 30 h", tostring(log7))
+	local log6 = run("use events\nfn h tick missed\n  stop\ncall events.register_timer 25 \"h\"")
+	check("register_timer passes the tenths", log6 == "register timer 25 h", tostring(log6))
+	local log7 = run("use events\nfn h a\n  stop\ncall events.register \"timer\" 300 \"h\"")
+	check("generic register timer", log7 == "register timer 300 h", tostring(log7))
 
 	-- the README's timer example compiles and hands out ticks
 	local log8, err8 = run("use events\nfn on_timer tick\n  pull\n  if tick % 10 = 0\n    chat \"still sorting\"\n"
 		.. "fn on_chat player message\n  if message matches \"stop\"\n    call events.leave\n"
-		.. "call events.register_timer 6 \"on_timer\"\ncall events.register_chat \"on_chat\"\ncall events.process",
+		.. "call events.register_timer 60 \"on_timer\"\ncall events.register_chat \"on_chat\"\ncall events.process",
 		{ setup = function (b)
 			b.pending = { { handler = "on_timer", args = { 9, 0 } }, { handler = "on_timer", args = { 10, 0 } },
 				{ handler = "on_chat", args = { "amy", "stop" } } }
 		end })
-	check("timer example", log8 == "register timer 6 on_timer;register chat 0 on_chat;pull nil;pull nil;chat still sorting" and not err8,
+	check("timer example", log8 == "register timer 60 on_timer;register chat 0 on_chat;pull nil;pull nil;chat still sorting" and not err8,
 		tostring(log8) .. " / " .. tostring(err8))
 
 	expect_err("process needs a registration", "use events\ncall events.process", "nothing to process")
@@ -378,16 +378,16 @@ do
 		local ok = pcall(Bot.event_register, bot, new_ctx(), "timer", seconds, "h")
 		return not ok
 	end
-	check("timer: too short", fails(0.5))
+	check("timer: too short", fails(5))
 	check("timer: zero", fails(0))
 	check("timer: not a number", fails("soon"))
-	check("timer: over a day", fails(86401))
-	check("timer: one second is fine", not fails(1))
-	check("timer: unknown handler", pcall(Bot.event_register, bot, new_ctx(), "timer", 5, "nope") == false)
+	check("timer: over a day", fails(864001))
+	check("timer: one second (10 tenths) is fine", not fails(10))
+	check("timer: unknown handler", pcall(Bot.event_register, bot, new_ctx(), "timer", 50, "nope") == false)
 
 	local ctx = new_ctx()
 	clock = 100
-	Bot.event_register(bot, ctx, "timer", 5, "h")
+	Bot.event_register(bot, ctx, "timer", 50, "h")
 	check("timer: nothing before the first interval", Bot.event_next(bot, ctx) == nil)
 	check("timer: idle wakes no later than a tick", Bot.event_idle(bot, ctx) == 0.1)
 	clock = 104.97
@@ -435,7 +435,7 @@ do
 
 	-- registering again restarts the count
 	clock = 200
-	Bot.event_register(bot, ctx, "timer", 2, "h")
+	Bot.event_register(bot, ctx, "timer", 20, "h")
 	ctx.events.queue = {}
 	clock = 202
 	ev = Bot.event_next(bot, ctx)

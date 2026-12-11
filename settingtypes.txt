@@ -25,7 +25,7 @@ cogwork_event_max_radius (Event radius limit) int 6 1 32
 # Seconds between scans at the largest radius (smaller radii scan faster, never below 0.5)
 cogwork_event_max_interval (Event scan interval at the largest radius) float 3 0.5 30
 
-# Shortest interval, in seconds, a robot may set for its timer event
+# Shortest interval, in seconds, a robot may set for its timer event (programs give it in tenths, like wait)
 cogwork_event_timer_min (Shortest timer interval) float 1 0.5 60
 
 # Chat messages a robot may send (public or private) or receive per player ...

@@ -13,7 +13,7 @@
 #   call events.register_new_player "on_new"      on_new player (the first time a player joins, just before on_join)
 #   call events.register_leave_player "on_leave"  on_leave player timed_out (true when the connection was lost)
 #   call events.register_gift "on_gift"           on_gift from item amount slot player
-#   call events.register_timer 30 "on_timer"      on_timer tick missed (every 30 seconds; tick counts 1, 2, 3...)
+#   call events.register_timer 50 "on_timer"      on_timer tick missed (every 5 seconds; tick counts 1, 2, 3...)
 #   call events.process
 #
 # nodes: dir is front back left right up down. change tells what happened to that block:
@@ -23,7 +23,8 @@
 #   state      its machine switched (detail: on, off, ...) - sbz_power, technic, techage
 #   power      the charge of its battery / network changed (detail: percent)
 #
-# timer: seconds from the limit in the settings (1) to 86400, fractions allowed.
+# timer: tenths of a second, like wait: from the limit in the settings (10, one
+#   second) to 864000 (a day).
 #   The first tick comes one interval after registering. A handler that runs
 #   longer than the interval makes the timer late: it then fires once and missed
 #   tells how many ticks were skipped.
@@ -31,7 +32,7 @@
 # A handler may take fewer parameters than shown. Radius 1 to the limit in the
 # settings (6): the larger it is, the longer between scans.
 
-# kind: nodes entities items chat whisper bot join_player new_player leave_player chatcommand gift timer; radius only matters for entities and items, and is the seconds for timer
+# kind: nodes entities items chat whisper bot join_player new_player leave_player chatcommand gift timer; radius only matters for entities and items, and is the tenths of a second for timer
 fn register kind radius handler
   event_register kind radius handler
 
@@ -67,9 +68,9 @@ fn register_leave_player handler
 fn register_gift handler
   event_register "gift" 0 handler
 
-# every `seconds` seconds while events.process runs
-fn register_timer seconds handler
-  event_register "timer" seconds handler
+# every `tenths` tenths of a second (like wait) while events.process runs
+fn register_timer tenths handler
+  event_register "timer" tenths handler
 
 # handle events until events.leave is called from a handler
 fn process
