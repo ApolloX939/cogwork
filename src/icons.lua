@@ -162,6 +162,7 @@ local functions = {
 	["events.register_leave_player"] = "cogwork_fn_events_register_leave_player.png",
 	["events.register_new_player"] = "cogwork_fn_events_register_new_player.png",
 	["events.register_nodes"] = "cogwork_fn_events_register_nodes.png",
+	["events.register_timer"] = "cogwork_fn_events_register_timer.png",
 	["events.register_whisper"] = "cogwork_fn_events_register_whisper.png",
 	["farming.harvest_row"] = "cogwork_fn_farming_harvest_row.png",
 	["farming.plant_field"] = "cogwork_fn_farming_plant_field.png",

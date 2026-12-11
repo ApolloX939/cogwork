@@ -13,6 +13,7 @@
 --   leave_player  a player left                               (player, timed_out)
 --   chatcommand   a player ran a chat command (not the hidden ones, nor robots') (player, command, params)
 --   gift      another robot gave items                        (from, item, count, slot, player)
+--   timer     every `seconds` while the program processes events (tick, missed)
 --
 -- Chat is limited per player (settings.chat_limit messages in
 -- settings.chat_window seconds), robot to robot and robot to owner are not.
@@ -28,7 +29,10 @@ local MIN_INTERVAL = 0.5
 
 cogwork.event_kinds = { nodes = true, entities = true, items = true, chat = true,
 	whisper = true, bot = true, join_player = true, new_player = true, leave_player = true,
-	chatcommand = true, gift = true }
+	chatcommand = true, gift = true, timer = true }
+
+-- the longest timer interval, in seconds (the shortest is settings.event_timer_min)
+local TIMER_MAX = 86400
 
 local function now () return core.get_us_time() / 1e6 end
 
@@ -84,7 +88,7 @@ local function push (ctx, kind, args)
 	local ev = state(ctx)
 	local reg = ev.reg[kind]
 	if not reg or #ev.queue >= QUEUE_MAX then return false end
-	ev.queue[#ev.queue + 1] = { handler = reg.handler, args = args }
+	ev.queue[#ev.queue + 1] = { kind = kind, handler = reg.handler, args = args }
 	return true
 end
 
@@ -97,7 +101,7 @@ function Bot:event_register (ctx, kind, radius, handler)
 	kind = lang.tostr(kind):lower()
 	handler = lang.tostr(handler)
 	if not cogwork.event_kinds[kind] then
-		rt_error(ctx, "unknown event '" .. kind .. "' (nodes, entities, items, chat, whisper, bot, join_player, new_player, leave_player, chatcommand, gift)")
+		rt_error(ctx, "unknown event '" .. kind .. "' (nodes, entities, items, chat, whisper, bot, join_player, new_player, leave_player, chatcommand, gift, timer)")
 	end
 	if not lang.find_fn(ctx.unit, handler) then
 		rt_error(ctx, "unknown function '" .. handler .. "' for the " .. kind .. " event")
@@ -120,6 +124,18 @@ function Bot:event_register (ctx, kind, radius, handler)
 	end
 	reg.due = 0
 	reg.seen = nil
+
+	-- the timer reuses the radius for its seconds; it first fires one interval from now
+	if kind == "timer" then
+		local s = lang.tonum(radius)
+		if not s or s ~= s or s < settings.event_timer_min or s > TIMER_MAX then
+			rt_error(ctx, "the timer event needs a number of seconds from " .. settings.event_timer_min .. " to " .. TIMER_MAX)
+		end
+		reg.every = s
+		reg.due = now() + s
+		reg.ticks = 0
+		reg.missed = 0
+	end
 
 	state(ctx).reg[kind] = reg
 	return true, 0
@@ -272,10 +288,45 @@ local function scan_objects (bot, ctx, reg, kind)
 	end
 end
 
+--------------------------------------------------------------------------
+-- timer
+--
+-- Fires every reg.every seconds, on a steady beat counted from registering.
+-- It is only checked between handlers, so a handler that runs longer than the
+-- interval (or a block that was unloaded for a while) makes it late: it then
+-- fires once, counts the beats it skipped as missed and keeps the beat, instead
+-- of firing for every one of them. One timer event at most waits in the queue.
+
+local function timer_queued (ev)
+	for _, q in ipairs(ev.queue) do
+		if q.kind == "timer" then return true end
+	end
+	return false
+end
+
+local function check_timer (ctx, reg, t)
+	if t < reg.due then return end
+	-- the beats that went by since the one that is due now
+	local behind = math.floor((t - reg.due) / reg.every)
+	reg.due = reg.due + (behind + 1) * reg.every
+	reg.missed = reg.missed + behind
+
+	local ev = state(ctx)
+	if timer_queued(ev) or #ev.queue >= QUEUE_MAX then
+		reg.missed = reg.missed + 1
+		return
+	end
+	reg.ticks = reg.ticks + 1
+	push(ctx, "timer", { reg.ticks, reg.missed })
+	reg.missed = 0
+end
+
 local function run_scans (bot, ctx)
 	local t = now()
 	for kind, reg in pairs(state(ctx).reg) do
-		if reg.interval and t >= reg.due then
+		if kind == "timer" then
+			check_timer(ctx, reg, t)
+		elseif reg.interval and t >= reg.due then
 			reg.due = t + reg.interval
 			if kind == "nodes" then scan_nodes(bot, ctx, reg)
 			else scan_objects(bot, ctx, reg, kind) end
@@ -293,7 +344,11 @@ end
 function Bot:event_idle (ctx)
 	-- waiting for something to happen is cheap, but not free
 	if ctx.spend and not ctx.spend(0.02) then lang.rt_error(ctx, "out of power") end
-	return math.max(settings.tick, 0.1)
+	local wait = math.max(settings.tick, 0.1)
+	-- wake up for the timer rather than up to a tick after it
+	local reg = state(ctx).reg.timer
+	if reg then wait = math.max(0, math.min(wait, reg.due - now())) end
+	return wait
 end
 
 --------------------------------------------------------------------------
